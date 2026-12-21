@@ -1,0 +1,77 @@
+# deploy-clis.yaml — every shell command hs:deploy teaches, classified once.
+#
+# Read by harness/scripts/deploy_clis.py for two consumers: the stage detector, which
+# turns the live rows (deploy / rollback / stop) into the `deploy` stage the stage gate
+# enforces; and the census test, which fails when the skill's docs teach a command this
+# file does not classify.
+#
+# Rows are command prefixes. Each word must appear in order after the tool; flags and
+# arguments may sit between them (`vercel --yes --prod` is `vercel --prod`). A word with
+# `*` matches any run of non-separator characters (`*deploy*` matches a URL). A row that
+# is the tool alone means the tool run with no subcommand (`vercel` is a preview deploy).
+#
+#   deploy / rollback / stop   change what is live — gated when the gate is on
+#   inert                      read, log in, install the CLI, or a usage synopsis
+#
+# `gate: off` ships the live rows unarmed, so detection is what it was without this
+# file. HARNESS_DEPLOY_CLI_GATE=on (or off) in a project's settings.local.json env wins.
+
+schema_version: 1
+gate: "off"
+
+platforms:
+  aws:
+    deploy: ["amplify publish", "aws s3 sync", "aws s3 website", "aws ecs update-service"]
+    inert: ["npm install -g", "amplify configure", "amplify init"]
+  cloudflare:
+    deploy: ["wrangler pages deploy", "wrangler deploy"]
+    rollback: ["wrangler rollback"]
+    inert: ["npm install -g", "wrangler login", "wrangler pages deployment list"]
+  coolify:
+    deploy: ["curl -X POST *deploy*"]
+    inert: ["curl -fsSL"]
+  digitalocean:
+    deploy: ["doctl apps create", "doctl apps update", "doctl apps create-deployment"]
+    inert: ["brew install", "snap install", "winget install", "doctl auth init",
+            "doctl apps list-deployments"]
+  dokploy:
+    deploy: ["dokploy app deploy"]
+    inert: ["curl -sSL"]
+  flyio:
+    deploy: ["fly launch", "fly deploy", "flyctl launch", "flyctl deploy"]
+    inert: ["curl -L", "pwsh -Command", "fly auth login", "fly releases"]
+  gcp:
+    deploy: ["gcloud run deploy"]
+    rollback: ["gcloud run services update-traffic"]
+    inert: ["curl https://sdk.cloud.google.com", "gcloud auth login", "gcloud config set"]
+  github-pages:
+    deploy: ["gh-pages", "npx gh-pages"]
+    inert: ["winget install", "brew install", "npm run build"]
+  heroku:
+    deploy: ["heroku create"]       # provisions a live app; the code arrives by git push
+    rollback: ["heroku rollback"]
+    inert: ["npm install -g", "heroku login", "heroku releases"]
+  netlify:
+    deploy: ["netlify deploy"]
+    inert: ["npm install -g", "netlify login"]
+  railway:
+    deploy: ["railway up"]
+    rollback: ["railway service rollback"]
+    inert: ["npm i -g", "railway login"]
+  render:
+    # the deploy hook's URL carries its key, so it reaches curl on stdin (`-K -`): the
+    # command line names no host, only the shape
+    deploy: ["curl -X POST -K -"]
+  tose:
+    deploy: ["tose up", "tose env push"]
+    stop: ["tose down"]
+    inert: ["npm install -g", "tose login", "tose whoami", "tose init", "tose env pull",
+            "tose env [action]", "tose domain [action]", "tose generate", "tose status",
+            "tose logs"]
+  vercel:
+    deploy: ["vercel", "vercel --prod", "vercel deploy"]
+    rollback: ["vercel rollback"]
+    inert: ["npm i -g", "vercel login"]
+  vultr:
+    deploy: ["vultr-cli instance create"]
+    inert: ["go install", "vultr-cli instance list"]

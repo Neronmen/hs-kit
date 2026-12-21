@@ -1,0 +1,35 @@
+# refactor.yaml -- the `refactor` domain's fragment of the hs-code registry.
+#
+# Owned exclusively by whoever builds the `refactor` domain's verbs. Never
+# touch another domain's fragment from here -- one file per domain is what
+# lets concurrent build phases add domains without two agents writing the
+# same file. Schema + merge/conflict rules: see harness/data/
+# hs-code-registry.yaml's header.
+#
+# `module:` is DOTTED (`codegraph.refactor.move`, not a flat script) --
+# `refactor` is a package under `codegraph/`, the same shape `check.yaml`
+# already declares for `codegraph.check.*`; the hs-code-registry.d
+# reachability channel matches the dotted module, not just its top package
+# (test_module_reachability.py's own `test_a_dotted_module_in_the_hs_code_
+# registry_is_reached`).
+
+domains:
+  refactor:
+    move: {module: codegraph.refactor.move, entry: MOVE, help: "move (--flat|--module|--symbol) a file, module, or top-level symbol to a new home (TypeScript: --flat and --symbol through the compiler)", languages: [python, typescript]}
+    rename: {module: codegraph.refactor.rename, entry: RENAME, help: "rename one identifier across the tree: Python by its NAME token spans, TypeScript by the compiler's references", languages: [python, typescript]}
+    name-repair: {module: codegraph.refactor.namerepair, entry: NAME_REPAIR, help: "move an imported name's import line to the module that actually defines it", languages: [python, typescript]}
+    slice: {module: codegraph.refactor.slice, entry: SLICE, help: "split one module by AST into keep/drop halves, or a registry-declared shape", languages: [python, typescript]}
+    slice-audit: {module: codegraph.refactor.slice_audit, entry: SLICE_AUDIT, help: "diff each ported module against its .orig twin to find symbols the port dropped", languages: [python], language_reason: "diffs a ported module against its `.orig` twin from a Python port; a TypeScript tree has no such twin"}
+    clone-dedupe: {module: codegraph.refactor.clone_dedupe, entry: CLONE_DEDUPE, help: "collapse an identical production code clone into one home plus imports", languages: [python, typescript]}
+    shim-debt: {module: codegraph.refactor.shim_debt, entry: SHIM_DEBT, help: "count who still imports through a re-export bridge left by move --symbol", languages: [python, typescript]}
+    repin-hash: {module: codegraph.refactor.repin_hash, entry: REPIN_HASH, help: "recompute sha256 byte-fence pins in test tables from the files' real bytes", languages: [python], language_reason: "recomputes sha256 byte-fence pins held in Python test tables"}
+    carve: {module: codegraph.refactor.carve, entry: CARVE, help: "cut named top-level blocks out of one module into sibling modules", languages: [python, typescript]}
+    rebind: {module: codegraph.refactor.rebind, entry: REBIND, help: "repoint a test import bound to a different kind of object than its upstream twin", languages: [python], language_reason: "repoints a Python import bound to another kind of object than its upstream twin (Python binding semantics)"}
+    rewrite-refs: {module: codegraph.refactor.rewrite_refs, entry: REWRITE_REFS, help: "rewrite every reference to a port's old package to its new home via the ledger", languages: [python], language_reason: "rewrites references through the ledger of a Python-to-Python port"}
+
+# `refactor slice --shape NAME` looks NAME up here: `<name>: {module: DOTTED,
+# entry: FUNC}` (entry defaults to `plan`; its contract is in
+# codegraph/refactor/slice.py). The harness ships no shape; a pack adds its row
+# in a fragment of its own, and the core never imports the pack. Rows merge
+# across fragments like verbs do -- one name declared twice is a conflict.
+shapes: {}

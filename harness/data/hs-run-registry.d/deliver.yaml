@@ -1,0 +1,105 @@
+# deliver.yaml — the `deliver` domain's fragment of the hs-run registry.
+#
+# Owned exclusively by whoever builds the `deliver` domain's verbs. Never touch
+# another domain's fragment from here — one file per domain is what lets domains
+# be built concurrently without two agents writing the same file. Schema +
+# merge/conflict rules: see harness/data/hs-run-registry.yaml's header.
+
+domains:
+  deliver:
+    next: {module: hs_run_deliver, entry: NEXT, help: "report which gate an A-to-Z delivery run stands at, from its own ledger"}
+
+# One domain, one verb. The run's position is projected from `<run>/deliver.jsonl`
+# alone, so a run resumes in whichever session picks it up. Every state below is a
+# reading of that ledger; none is a step the CLI can take for the model — recording a
+# gate is the owner's or the run's act, through deliver_ledger.py.
+step_routing:
+  deliver:
+    skill: deliver
+    covers_skill: true
+
+    states:
+      # Fail closed: a project stop file that tries to drop, disable or redefine a
+      # floor line is refused, never read as floor-only.
+      policy_unreadable:
+        summary: >-
+          The stop list cannot be assembled without loosening it. The project's
+          docs/deliver-stops.yaml may only add lines; fix it before any run continues.
+
+      no_run:
+        summary: >-
+          No open delivery run. Pick a run dir under plans/, record `opened` with the
+          two knobs, then start gate 1.
+        ask_user_exempt: >-
+          No run exists yet. Opening one with the knobs the request already carries
+          (or their defaults) is the model's step; the owner's questions start in gate 1.
+        refs: [references/gates.md]
+
+      run_ambiguous:
+        summary: >-
+          Several runs are open. Name the one to continue with --run; guessing would
+          resume the wrong contract.
+
+      ledger_broken:
+        summary: >-
+          A ledger line does not parse, so the run's position cannot be read. The
+          ledger is append-only — repair the line, never regenerate the file.
+
+      # Any gate can raise a stop, so an open one outranks every gate.
+      awaiting_owner:
+        summary: >-
+          A listed stop is open. Only the owner's answer, recorded as `resume`,
+          lets the run continue.
+        ask_user:
+          question: The run hit a listed stop. How should it continue?
+          facts:
+            - the envelope's open_stops names the stop and what triggered it
+            - nothing after this point runs until the answer is recorded as `resume`
+          options:
+            - continue as recommended — record `resume` with the approval
+            - continue another way — record `resume` naming the change
+            - end the run here — record `resume` with that answer, then `reported` with partial=true
+        refs: [references/gates.md]
+
+      lock_pending:
+        summary: >-
+          Gate 1 — scope and Done are not confirmed. Run hs:goal-warmup to an
+          approved contract, then record `locked`.
+        ask_user_exempt: >-
+          The questions of this gate are hs:goal-warmup's interview, asked inside that
+          skill; this state only routes there and never confirms the contract itself.
+        refs: [references/gates.md]
+
+      prereqs_pending:
+        summary: >-
+          Gate 2 — the owner still has to hand something over, or the list was never
+          closed. Re-check each item without side effects; a waived item carries its
+          consequence into the brief.
+        refs: [references/prerequisites.md]
+
+      handoff_pending:
+        summary: >-
+          The run executes elsewhere. Write the goal package so it pastes straight
+          into /goal, then record `handoff`.
+        refs: [references/handoff.md]
+
+      executing:
+        summary: >-
+          Gate 3 — pieces are running or none is dispatched yet. A piece's report is a
+          claim: read its diff and rerun its check before marking it done.
+        refs: [references/orchestration.md]
+
+      verify_pending:
+        summary: >-
+          Every piece is done. Verify the integrated result in this session, run the
+          final review in a fresh isolated one, then write the report.
+        refs: [references/orchestration.md]
+
+      delivered_partial:
+        summary: >-
+          Reported as partial. What is left, and what was waived, is the owner's call.
+
+      delivered:
+        summary: >-
+          Reported in full: each Done item with its evidence, the decisions made on
+          the owner's behalf, what was waived, and the remaining risks.

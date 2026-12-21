@@ -1,0 +1,57 @@
+{
+ "version": 1,
+ "component_name": "^[A-Z]",
+ "default_name": "default",
+ "hook_name": "^use([A-Z0-9]|$)",
+ "wrapper_names": ["memo", "forwardRef"],
+ "component_bases": "^(React\\.)?(Pure)?Component$",
+ "fc_types": "^(React\\.)?FC$",
+ "forward_ref_props_arg": 1,
+ "concepts": {
+  "jsx_value": {
+   "tree-sitter": ["jsx_element", "jsx_self_closing_element", "null"],
+   "typescript": ["JsxElement", "JsxSelfClosingElement", "JsxFragment", "NullKeyword"]
+  },
+  "paren": {
+   "tree-sitter": ["parenthesized_expression"],
+   "typescript": ["ParenthesizedExpression"]
+  },
+  "ternary": {
+   "tree-sitter": ["ternary_expression"],
+   "typescript": ["ConditionalExpression"]
+  },
+  "and_right": {
+   "tree-sitter": ["binary_expression:&&"],
+   "typescript": ["BinaryExpression:AmpersandAmpersandToken"]
+  },
+  "as": {
+   "tree-sitter": ["as_expression"],
+   "typescript": ["AsExpression"]
+  },
+  "fn_boundary": {
+   "tree-sitter": ["function_declaration", "function_expression", "arrow_function",
+                   "generator_function", "generator_function_declaration", "method_definition",
+                   "class", "class_declaration", "abstract_class_declaration"],
+   "typescript": ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration",
+                  "GetAccessor", "SetAccessor", "Constructor", "ClassDeclaration", "ClassExpression"]
+  },
+  "function_value": {
+   "tree-sitter": ["function_declaration", "function_expression", "arrow_function",
+                   "generator_function", "generator_function_declaration", "method_definition"],
+   "typescript": ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration"]
+  },
+  "type_reference": {
+   "tree-sitter": ["type_identifier", "generic_type", "nested_type_identifier"],
+   "typescript": ["TypeReference"]
+  },
+  "this_param": {
+   "tree-sitter": ["this"],
+   "typescript": ["this"]
+  },
+  "blocking_problem": {
+   "tree-sitter": ["ERROR", "MISSING", "EXCEPTION"],
+   "typescript": ["syntax", "EXCEPTION"]
+  }
+ },
+ "not_taken": ["||", "??", "sequence", "createElement", "identifier", "satisfies", "non_null", "array"]
+}

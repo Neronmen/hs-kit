@@ -1,0 +1,31 @@
+{
+  "omitted": [
+    "bootstrap",
+    "coding-agent-orchestration",
+    "compound",
+    "contract-test",
+    "deploy",
+    "dispatch",
+    "docs-build",
+    "docs-scaffold",
+    "docs-standardize",
+    "drawio",
+    "eval-bootstrap",
+    "finetune",
+    "forge",
+    "goal",
+    "goal-warmup",
+    "harness-creator",
+    "insights",
+    "mermaidjs",
+    "port",
+    "preview",
+    "shape",
+    "skill-creator",
+    "spec",
+    "team",
+    "tech-graph",
+    "threejs",
+    "web-testing"
+  ]
+}

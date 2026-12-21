@@ -1,0 +1,33 @@
+# deliver-stops.yaml — the floor of moments an unattended `hs:deliver` run comes back
+# to the owner. Read by harness/scripts/deliver_stops.py; surfaced on every
+# `hs-run deliver next` envelope under `stops`.
+#
+# The floor is FIXED. A project may add lines in its own `docs/deliver-stops.yaml`
+# (top-level key `add:` only, same entry shape) and the run honours the union. A
+# project file can never remove, disable, or redefine a floor line: the loader refuses
+# such a file and the run stops, because a project layer that could relax this list
+# would let a tree loosen its own leash. The project layer only tightens.
+#
+# Every line names a SITUATION, not a tool: the run is the one that recognises it.
+
+floor:
+  - id: irreversible-unnamed
+    when: >-
+      A destructive or irreversible action the confirmed brief does not name —
+      deleting data, force-pushing, rewriting published history, changing
+      production data.
+  - id: done-or-scope-change
+    when: >-
+      A change that would alter a confirmed Done item, or leave the confirmed scope
+      or repository.
+  - id: spend-or-speak
+    when: >-
+      Spending money, or sending a message on the owner's behalf, that the brief
+      did not authorise.
+  - id: unexplained-failure
+    when: >-
+      A failure that stays unexplained after diagnosis and an advisor's counsel.
+  - id: prerequisite-invalid
+    when: >-
+      A prerequisite that turns out invalid at the moment of use — an expired
+      token, revoked access, a quota that is gone.

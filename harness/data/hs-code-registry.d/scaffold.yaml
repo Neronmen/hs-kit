@@ -1,0 +1,20 @@
+# scaffold.yaml -- the `scaffold` domain's fragment of the hs-code registry.
+# Owned exclusively by whoever builds the `scaffold` domain's verbs.
+# Schema + merge/conflict rules: see harness/data/hs-code-registry.yaml's
+# header.
+#
+# `module:` is DOTTED (`codegraph.scaffold.new_module`) -- `scaffold` is a
+# package under `codegraph/`, the same shape `refactor.yaml`/`check.yaml`
+# already declare.
+#
+# Ported from ob-tools @60075cb89c: devkit.docs.scaffold (new-module,
+# new-dist), devkit.analysis.codeowners (codeowners), devkit.docs.agentsdoc
+# (agents-doc), portkit.doc.slice_docs (slice-docs). See docs/STANDARDIZE.md.
+
+domains:
+  scaffold:
+    new-module: {module: codegraph.scaffold.new_module, entry: NEW_MODULE, help: "plan (or write with --apply) a new module from a declared scaffold template, else read off its parent package", languages: [python, typescript]}
+    new-dist: {module: codegraph.scaffold.new_dist, entry: NEW_DIST, help: "plan (or write with --apply) a new dist from a declared scaffold template, else read off a same-tier dist (--set KEY=VALUE picks its group)", languages: [python, typescript]}
+    slice-docs: {module: codegraph.scaffold.slice_docs, entry: SLICE_DOCS, help: "render one dist's (or the repo root's) AGENTS.md from a batch declaration, validated"}
+    agents-doc: {module: codegraph.scaffold.agents_doc, entry: AGENTS_DOC, help: "generate a unit's AGENTS.md from a snapshot, splicing into the hand-kept region"}
+    codeowners: {module: codegraph.scaffold.codeowners, entry: CODEOWNERS_VERB, help: "generate CODEOWNERS from the descriptor's declared root owners, or check it is fresh"}

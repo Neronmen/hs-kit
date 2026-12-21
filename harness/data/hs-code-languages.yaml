@@ -1,0 +1,620 @@
+# The bin's language packs: which reader parses, and which resolver names and
+# resolves, which files. Read by `codegraph._core.lang.registry.load` (the one
+# reader); every key is checked, a book with no row is broken.
+#
+#   files.include/exclude  basename globs, multi-dot allowed (`*.d.ts`); the
+#                          suffix of each include glob is the reader's suffix
+#   reader                 per-file parse -> ModuleSymbols (`adapter.base`)
+#   engines                instead of `reader`: the readers a project picks among
+#                          (`languages.<id>.engine`, then required); each names what
+#                          it needs -- Python modules (`requires.python`), a Node.js
+#                          floor (`requires.node`), pinned npm packages (`requires.npm`:
+#                          name, version, lockfile integrity, the shipped pin pair
+#                          relative to harness/scripts) -- and the line that installs
+#                          them; anything missing refuses the snapshot; its own
+#                          `capabilities` (`react`) are what that engine's records
+#                          add to the pack's -- a fact only one engine computes
+#   resolver              module naming + import classification (`lang.base.Resolver`)
+#   capabilities           what the pack's records carry
+#   offer                  codemap adoption offers a map for a repo in this language
+#   stamp                  data files (relative to harness/) the pack reads; each is
+#                          hashed into the snapshot tool stamp
+#   options                keys a project may set under `languages.<id>:` in its
+#                          codemap.yaml (`units` is read by the kernel itself)
+#   runners                the pack's test runners (`test_runners`, which checks
+#                          every key): id, executor agent|harness, argv holding
+#                          "{targets}" once, detect/select/empty_ok/result/coverage;
+#                          a repo adds or overrides them under `languages.<id>.runners`
+#   checks                 the pack's static checks (`static_checks`, which checks every
+#                          key): bin, argv, parser, type, broken_codes, suppressions_file,
+#                          write_flags, emit, config_inputs, reads (suffixes the tool
+#                          reads beyond the pack's files); a repo turns one on and sets
+#                          its policy under `languages.<id>.checks.<check id>`
+#   mutators               what `hs-code test mutation` mutates with (`mutator_specs`, which
+#                          checks every key): `kind: builtin` -- the harness's own operators
+#                          for the language -- or `kind: tool` -- bin, argv (no "{targets}":
+#                          the tool picks by its own config), detect.files, report {format,
+#                          path}, timeout_s. The first row is the default; a repo sets fields
+#                          under `languages.<id>.mutators.<mutator id>` (in place) or adds one
+#   verbs                  the hs-code verbs the pack serves, `<domain>.<verb>`: {} (the
+#                          verb's own code reads this language) or {module, entry, engine}
+#                          (the pack's entry point; `engine` when only that engine computes
+#                          it). A verb serves a language only when its row's `languages:`
+#                          names it AND its pack lists it here
+#   symbol_uses            {module, entry}: the context manager reading a module's importers
+#                          for `graph importers --symbol` (with `importers_symbol` in
+#                          `capabilities`); absent: the query's own Python reader
+#   comments               how a line carries a comment ({line: [prefix], block: [[open,
+#                          close]]}): what a text scan cuts before it searches a line
+#   defines                a regex, `{name}` for the escaped name, matching the line that
+#                          defines that name (`change impact --data-key` skips it)
+#   languageservice        the TypeScript LanguageService session: `group_options` (the
+#                          options every project must agree on), `jsx_options` (agreed on
+#                          only by projects holding a `jsx_files` root), `mock_calls` (test
+#                          calls whose factory spells a module's names at runtime),
+#                          `build_signals` (what makes a workspace package one that builds:
+#                          `scripts` keys, `configs` file names at its root, `manifest_keys`,
+#                          `orchestrators` files with the keys declaring a build; each row a
+#                          glob or dotted key with its reason)
+#   api_diff               how `change api-diff` judges the pack's signatures: `names_bind`
+#                          (a parameter's name is part of the call), `types_bind` (its type
+#                          is), `snapshot_surface` (a snapshot records enough to compare)
+#   tests_classify         how the `test` verbs read the pack's test files: `io_imports` (an
+#                          import marking external I/O), `marker` (one-group regex naming a
+#                          test's markers; null: none), `live` (markers meaning live),
+#                          `unit_home` (tests_dir: the dist's tests dir; unit_dir: the touched
+#                          unit's own directory), `move_command` ({src} {dst}), `helper_globs`
+#                          (a helper's basenames), `helper_import` (regex, {stem} = the
+#                          escaped helper stem, matching an import of it)
+#   pkgsync                how `check pkgsync` reads the pack's manifests: `not_applicable`
+#                          ({law: why} for the laws the manifest gives no meaning), `builtins`
+#                          (module names the runtime ships), `implicit_jsx` (a JSX file
+#                          imports its JSX runtime)
+#   workspace_protocol     the version spec a workspace package declares a sibling by, per
+#                          package manager (`refactor clone-dedupe --add-deps`); a manager
+#                          absent gets no dependency written
+#   copy                   how a test run's copy of the tree (`hs-code test prove`,
+#                          mutation) reaches the installed dependencies: beside each
+#                          `manifest` the copy lists, the real `link` directory is
+#                          mirrored entry by entry; hidden entries only when
+#                          `keep_hidden` names them. The bin's book only: a repo's
+#                          codemap.yaml cannot point a copy outside itself
+#
+# A PROJECT adds a reader for its own language in its `codemap.yaml`
+# `adapters:` block, as a command (see `codegraph._core.adapter.command_adapter`);
+# a row naming a `resolver:` command too is a whole language of its own, resolved
+# over the `hs-code-resolve/1` protocol (`codegraph._core.lang.resolver_command`).
+# Those commands run only in a repo the operator trusted (`hs-cli trust`), and
+# only while they are the commands it trusted.
+schema_version: 1
+# MB of uncommitted files `dirty_tree_guard` copies aside before a project tool runs;
+# over it, the run is refused before it starts
+guard_backup_max_mb: 64
+languages:
+  - id: python
+    files: {include: ["*.py"], exclude: []}
+    reader: {module: codegraph._core.adapter.python_adapter, class: PythonAdapter}
+    resolver: {module: codegraph._core.lang.python.resolver, class: PythonResolver}
+    capabilities: [imports, symbols, refs, type_only, importers_symbol]
+    offer: true
+    stamp: []
+    options: [max_file_bytes, runners, mutators]
+    comments: {line: ["#"]}
+    defines: '\s*(async\s+def|def|class)\s+{name}\b'
+    api_diff: {names_bind: true, types_bind: false, snapshot_surface: true}
+    tests_classify:
+      io_imports: [aiohttp, httpx, psycopg, psycopg2, requests, socketio, sse_starlette, urllib3, websockets]
+      marker: 'pytest\.mark\.([A-Za-z_][A-Za-z0-9_]*)'
+      live: [e2e, live]
+      unit_home: tests_dir
+      move_command: "git mv {src} {dst}"
+      helper_globs: ["_*", "conftest*"]
+      helper_import: "(?:import|from) {stem}"
+    verbs:
+      change.api-diff: {}
+      change.impact: {}
+      check.f821: {}
+      check.live-smoke: {}
+      check.pkgsync: {}
+      check.route-parity: {}
+      check.smoke: {}
+      port.add-module: {}
+      port.build: {}
+      port.carry-forward: {}
+      port.drift-merge: {}
+      port.judge-nodes: {}
+      port.judge-removed: {}
+      port.tests: {}
+      refactor.carve: {}
+      refactor.clone-dedupe: {}
+      refactor.move: {}
+      refactor.name-repair: {}
+      refactor.rebind: {}
+      refactor.rename: {}
+      refactor.repin-hash: {}
+      refactor.rewrite-refs: {}
+      refactor.shim-debt: {}
+      refactor.slice: {}
+      refactor.slice-audit: {}
+      scaffold.new-dist: {}
+      scaffold.new-module: {}
+      test.backlog: {}
+      test.check-home: {}
+      test.classify: {}
+      test.clone-scan: {}
+      test.fixture-shadow: {}
+      test.isolation-bisect: {}
+      test.mutation: {}
+      test.plan-move: {}
+    # `graph rules`: each kind's own check reads Python
+    kinds: {code_shape: {}, dup_symbol: {}, file_size: {}, landfall: {}, packaging: {}, pkg_door: {},
+            single_door: {}}
+    # `hs-code test goldens`: a golden pairs with a sibling generator of these suffixes
+    goldens: {generator_suffixes: [.py]}
+    mutators:
+      - {id: builtin, kind: builtin, operators: [compare_swap, arith_swap, const_bump, return_none],
+         summary_schema: 1}
+    runners:
+      - id: pytest
+        executor: agent
+        argv: [python3, -m, pytest, -q, "{targets}"]
+        empty_ok: {rc: 5}
+        result: {format: junit}
+        test_exts: [.py]
+  - id: typescript
+    files:
+      include: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"]
+      exclude: []
+    engines:
+      tree-sitter:
+        reader: {module: codegraph._core.lang.typescript.treesitter.reader, class: TreeSitterTsReader}
+        requires: {python: [tree_sitter, tree_sitter_typescript]}
+        install: "python3 -m pip install 'tree-sitter>=0.26,<0.27' 'tree-sitter-typescript==0.23.2'"
+        capabilities: [react]
+      typescript:
+        reader: {module: codegraph._core.lang.typescript.node.engine, class: NodeTsReader}
+        requires:
+          node: ">=14.17"
+          npm:
+            - name: typescript
+              version: 6.0.3
+              integrity: "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
+              pin: codegraph/_core/lang/typescript/node/pin/typescript
+        install: "hs-code init run --apply --only lang-tools"
+        capabilities: [react]
+    resolver: {module: codegraph._core.lang.typescript.resolver, class: TypeScriptResolver}
+    copy: {manifest: package.json, link: node_modules, keep_hidden: [.bin, .pnpm]}
+    # `hs-code test goldens`: a `.snap` under `__snapshots__/` opening with a jest or vitest
+    # header pairs with the test beside that dir (headers by prefix: jest's URL changed
+    # between 29 and 30); a resolver key in a `resolver_files` file from the test up to the
+    # repo root moves snapshots where this cannot follow -- BLIND, declare it with --pairs.
+    goldens:
+      generator_suffixes: [.ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs]
+      snapshot:
+        dir: __snapshots__
+        ext: .snap
+        headers: ["// Jest Snapshot v1", "// Vitest Snapshot v1"]
+        resolver_keys: [snapshotResolver, resolveSnapshotPath]
+        resolver_files: [package.json, "vitest.*", "vite.*", "jest.*"]
+    # builtin first: the default. Stryker is the project's own install (never pinned here),
+    # run from the dir holding its config; its JSON report is read back by position.
+    mutators:
+      - id: builtin
+        kind: builtin
+        operators: [compare_swap, logic_swap, bool_flip, not_drop, arith_swap, return_none, const_bump]
+      - id: stryker
+        kind: tool
+        bin: stryker
+        argv: [run, --reporters, json]
+        detect:
+          files: [stryker.config.json, stryker.config.js, stryker.config.mjs, stryker.config.cjs,
+                  stryker.conf.json, stryker.conf.js]
+        report: {format: stryker-json, path: reports/mutation/mutation.json}
+        timeout_s: 3600
+    # vitest before jest: a package holding both (a migration) runs vitest. Both are run by
+    # the harness (`hs-code test run`), from the unit that owns the config, through
+    # node_modules/.bin -- never a package manager. Flags measured on vitest 5 / jest 30.
+    runners:
+      - id: vitest
+        executor: harness
+        bin: vitest
+        detect:
+          files: [vitest.config.ts, vitest.config.mts, vitest.config.cts, vitest.config.js,
+                  vitest.config.mjs, vitest.config.cjs, vite.config.ts, vite.config.mts,
+                  vite.config.cts, vite.config.js, vite.config.mjs, vite.config.cjs]
+          deps: [vitest]
+          config_lookup: cwd_only
+        argv: [run, "{targets}", --passWithNoTests, --reporter=json, "--outputFile={result}"]
+        target_mode: substring_ci
+        select: {list_argv: [list, --filesOnly, "--json={list}", "{targets}"], exclude_flag: --exclude}
+        empty_ok: {flag: --passWithNoTests}
+        result: {format: jest-json}
+        coverage:
+          flags: [--coverage.enabled, --coverage.reporter=lcov, --coverage.reporter=json-summary,
+                  "--coverage.reportsDirectory={coverage}"]
+          provider_key: coverage.provider
+          lcov_sf_base: runner_root
+          # a file no runner reports (types only): not counted absent from a report
+          never_reported: ["*.d.ts"]
+        write_flags: [-u, --update, --updateSnapshot]
+        config_inputs: [package.json, "vitest.config.*", "vite.config.*"]
+        outputs: [coverage]
+        test_exts: [.ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs]
+        # a bisect's ordered replay: the files one after another, in the order the
+        # rendered wrapper's sequencer applies (and writes back to HS_ORDER_OUT). Never an
+        # isolate or pool flag: the suite's own isolation is what a bisect looks at. A
+        # workspace file lists projects the wrapper does not reach (measured v1/v2).
+        serial:
+          argv: [run, --config, "{helper}", --root, "{unit}", --no-file-parallelism,
+                 --passWithNoTests, --reporter=json, "--outputFile={result}", "{targets}"]
+          helper: ordered-vitest-config.mjs
+          render: user_config
+          refuse_files: ["vitest.workspace.*"]
+      - id: jest
+        executor: harness
+        bin: jest
+        detect:
+          files: [jest.config.js, jest.config.ts, jest.config.mjs, jest.config.mts,
+                  jest.config.cjs, jest.config.cts, jest.config.json]
+          deps: [jest]
+          package_json_key: jest
+          config_lookup: walk_up
+        argv: [--ci, --runTestsByPath, "{targets}", --passWithNoTests, --json, "--outputFile={result}"]
+        target_mode: path
+        select: {list_argv: [--listTests, --json, --runTestsByPath, "{targets}"]}
+        empty_ok: {flag: --passWithNoTests}
+        result: {format: jest-json}
+        coverage:
+          flags: [--coverage, --coverageReporters=lcov, --coverageReporters=json-summary,
+                  "--coverageDirectory={coverage}"]
+          provider_key: coverageProvider
+          lcov_sf_base: rootDir
+          never_reported: ["*.d.ts"]
+        write_flags: [-u, --updateSnapshot, --update-snapshot]
+        config_inputs: [package.json, "jest.config.*"]
+        outputs: [coverage]
+        test_exts: [.ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs]
+        serial:
+          argv: [--ci, --runInBand, "--testSequencer={helper}", --passWithNoTests, --json,
+                 "--outputFile={result}", --runTestsByPath, "{targets}"]
+          helper: ordered-sequencer.cjs
+          render: none
+      # Playwright drives browsers against the app's own server: the agent runs it, from
+      # the directory holding its config (the one it reads). Never a language's runner at
+      # large (`pick`). A file a harness runner's list step leaves out is handed to it only
+      # when its own list step, run by the harness, names that file. Its targets are
+      # patterns over the absolute path (`regex`); `--list` needs no browser, and its JSON goes
+      # to a file, never stdout, where a config's own logging lands first (measured 1.55).
+      - id: playwright
+        executor: agent
+        type: e2e
+        bin: playwright
+        detect:
+          files: [playwright.config.ts, playwright.config.mts, playwright.config.cts,
+                  playwright.config.js, playwright.config.mjs, playwright.config.cjs]
+          config_lookup: cwd_only
+        argv: [npx, --no, playwright, test, "{targets}"]
+        target_mode: regex
+        select: {list_argv: [test, --list, --reporter=json], list_format: playwright-json,
+                 list_env: {PLAYWRIGHT_JSON_OUTPUT_FILE: "{list}"}}
+        test_exts: [.ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs]
+    # Run by the harness (`hs-code check run`) from the repo root through node_modules/.bin,
+    # only when the repo declares them (`languages.typescript.checks.<id>`). Read from the
+    # output, never the exit code: measured on tsc 6.0.3 / 7.0.2, eslint 10.13.0.
+    checks:
+      - id: tsc
+        bin: tsc
+        argv: [-b, --pretty, "false"]
+        parser: tsc_lines
+        type: typecheck
+        broken_codes: ["TS5*", "TS6*"]
+        emit: tsc
+        config_inputs: [package.json, "tsconfig*.json"]
+        reads: [.json]                 # a JSON module under resolveJsonModule
+      - id: eslint
+        bin: eslint
+        argv: [-f, json, --pass-on-unpruned-suppressions, "{units}"]
+        parser: eslint_json
+        type: lint
+        suppressions_file: eslint-suppressions.json
+        write_flags: [--fix, --fix-type, --fix-dry-run, --suppress-all, --suppress-rule,
+                      --prune-suppressions, --cache, -o, --output-file]
+        config_inputs: [package.json, "eslint.config.*", eslint-suppressions.json]
+    capabilities: [snapshot, where, importers, resolve, tests, importers_symbol, drift, structural]
+    symbol_uses: {module: codegraph._core.lang.typescript.symbol_uses, entry: importer_lines}
+    offer: true
+    stamp: [data/node-builtins.json]
+    options: [engine, max_file_bytes, units, exclude_out_dir, aliases, tests, stories_as_tests,
+              resolver_command, resolver_timeout_s, runners, checks, mutators]
+    comments: {line: ["//"], block: [["/*", "*/"]]}
+    defines: '\s*(export\s+)?(default\s+)?(declare\s+)?(async\s+)?(function\*?|class|const|let|var|interface|type|enum|namespace)\s+{name}\b'
+    api_diff: {names_bind: false, types_bind: true, snapshot_surface: false}
+    workspace_protocol: {pnpm: "workspace:*", yarn-berry: "workspace:*", yarn1: "*", npm: "*"}
+    pkgsync:
+      not_applicable:
+        ns_unknown: "a package.json has no [tool.<ns>] namespace; scoped names are the npm registry's"
+        ext_stale: "no external_deps list in a package.json"
+        plugin_undeclared: "no [tool.<ns>] plugins list in a package.json"
+      builtins: [assert, async_hooks, buffer, child_process, cluster, console, constants, crypto, dgram,
+                 diagnostics_channel, dns, domain, events, fs, http, http2, https, inspector, module, net,
+                 os, path, perf_hooks, process, punycode, querystring, readline, repl, stream,
+                 string_decoder, sys, timers, tls, trace_events, tty, url, util, v8, vm, wasi,
+                 worker_threads, zlib]
+      implicit_jsx: true
+    tests_classify:
+      io_imports: ["@playwright/test", cypress, playwright, puppeteer, selenium-webdriver, webdriverio]
+      marker: null
+      live: []
+      unit_home: unit_dir
+      move_command: "hs-code refactor move --flat --move {src}={dst} --apply"
+      helper_globs: ["test-utils.*", "testUtils.*", "setupTests.*", "*.fixture.*", "*.fixtures.*"]
+      helper_import: "[\"'][^\"']*/{stem}(?:\\.[cm]?[jt]sx?)?[\"']"
+    languageservice:
+      group_options: [moduleResolution, module, paths, baseUrl, customConditions, allowJs,
+                      resolveJsonModule, rootDirs, moduleSuffixes, allowImportingTsExtensions]
+      jsx_options: [jsx, jsxImportSource]
+      jsx_files: ["*.tsx", "*.jsx"]
+      mock_calls: [vi.mock, vi.doMock, vi.importActual, vi.importMock, jest.mock, jest.doMock,
+                   jest.requireActual, jest.requireMock]
+      # a tree walked outside git (no ignore rules) leaves these build-output dirs out
+      output_dirs: [build, dist]
+      # the package.json fields naming one file as the package's `.` entry (a string value; an
+      # object `browser` is a replacement map, not an entry): each is a public door -- `exports`,
+      # `bin` and `typesVersions` are read by their own shapes
+      entry_fields:
+        types: the declarations the compiler reads for the package
+        typings: the older spelling of `types`
+        main: the entry Node and every bundler fall back to
+        module: the ES module entry bundlers (webpack, rollup, vite, esbuild) prefer over `main`
+        browser: a bundler's entry for the browser, as a string
+        react-native: Metro's entry
+        unpkg: the file the unpkg CDN serves for the bare package
+        jsdelivr: the file the jsDelivr CDN serves for the bare package
+      # what makes a workspace package one that BUILDS -- a file of it may then be a build's
+      # output, its source unknown: a package has it when it matches a row, or a package above
+      # it up to the workspace root matches one that writes below it. A `scripts` row is read by
+      # its command (`commands`); a config row with `builds_when` by its text; a row in
+      # `own_only` writes into its own package only. A build tool missing here is not seen (its
+      # output reads as hand-written): add its row.
+      build_signals:
+        # `scripts` keys (globs); the command each runs is read by `commands`
+        scripts:
+          build: the conventional build entry
+          "build:*": a build split by target (`build:esm`)
+          "build-*": a build split by target (`build-esm`)
+          compile: a build under another name (`babel src -d lib`, `swc src -d dist`)
+          "compile:*": a compile split by target (`compile:esm`)
+          "compile-*": a compile split by target (`compile-esm`)
+          bundle: a bundler run under another name (`esbuild src/index.ts --outdir=dist`)
+          "bundle:*": a bundle split by target (`bundle:cjs`)
+          "bundle-*": a bundle split by target (`bundle-cjs`)
+          prepare: npm and pnpm run it on install from git and before pack and publish
+          prepack: npm runs it before packing
+          prepublish: npm runs it before publishing (and, before npm 5, on install)
+          prepublishOnly: npm runs it before publishing
+        # file names at the package's root (globs)
+        configs:
+          "vite.config.*":
+            reason: "vite; vitest reads the same file, so only a config declaring a build is one -- or one
+              merging another config, or importing anything but what a test run needs -- vite,
+              vitest, a node builtin, an @vitejs/@vitest/@testing-library plugin, a known test or
+              path plugin (a shared config package may declare the build) -- or importing at run
+              time"
+            builds_when: ['["'']?\bbuild["'']?\s*:', '["'']?\blib["'']?\s*:', '\boutDir\b', '\brollupOptions\b',
+                          '\bmergeConfig\b', '(?<![.\w])import\s*\(',
+                          '\b(from|import|require\()\s*["''](?!(vite|vitest(/config)?|(node:)?(path|url|fs|os|module|process)|@vitejs/[\w-]+|@vitest/[\w-]+|@testing-library/[\w-]+|vite-tsconfig-paths|vite-plugin-svgr|vite-plugin-checker|@storybook/[\w-]+|happy-dom|jsdom)["''])']
+          "vite.*.config.*": vite, a named config (`vite.lib.config.ts`)
+          "tsup.config.*": tsup
+          "tsup.*.config.*": tsup, a named config (`tsup.lib.config.ts`)
+          "tsdown.config.*": tsdown
+          "tsdown.*.config.*": tsdown, a named config (`tsdown.lib.config.ts`)
+          "rollup.config.*": rollup
+          "rollup.*.config.*": rollup, a named config (`rollup.lib.config.ts`)
+          "rolldown.config.*": rolldown
+          "rolldown.*.config.*": rolldown, a named config (`rolldown.lib.config.ts`)
+          "esbuild.config.*": esbuild by convention (it reads no config file of its own)
+          "esbuild.*.config.*": esbuild by convention (it reads no config file of its own), a named config (`esbuild.lib.config.ts`)
+          "rspack.config.*": rspack
+          "rspack.*.config.*": rspack, a named config (`rspack.lib.config.ts`)
+          "rsbuild.config.*": rsbuild
+          "rsbuild.*.config.*": rsbuild, a named config (`rsbuild.lib.config.ts`)
+          "rslib.config.*": rslib
+          "rslib.*.config.*": rslib, a named config (`rslib.lib.config.ts`)
+          "webpack.config.*": webpack
+          "webpack.*": webpack, a named or per-mode config (`webpack.prod.js`)
+          "build.config.*": unbuild
+          ".parcelrc*": parcel
+          ng-package.json: ng-packagr builds an Angular library into its `dest`
+          "stencil.config.*": stencil
+          "gulpfile.*": gulp tasks write wherever they are told
+          "Gruntfile.*": grunt tasks write wherever they are told
+        # package.json keys configuring a bundler (dotted; a segment may be a glob)
+        manifest_keys:
+          tsup: tsup reads its options off this key
+          tsdown: tsdown reads its options off this key
+          unbuild: unbuild reads its options off this key
+          source: microbundle and parcel build from the entry it names
+          targets: parcel's build targets
+          "nx.targets.build*": an Nx build target declared in package.json
+          "nx.targets.compile*": an Nx build target under another name
+          "nx.targets.bundle*": an Nx bundler target under another name
+          "react-native-builder-bob": react-native-builder-bob reads its targets off this key
+        # a workspace orchestrator's file at the package's root, and the keys (dotted; a
+        # segment may be a glob) declaring a build in it; a file that does not parse counts
+        orchestrators:
+          project.json: {keys: ["targets.build*", "targets.compile*", "targets.bundle*"],
+                         reason: "an Nx project's build target"}
+          moon.yml: {keys: ["tasks.build*", "tasks.compile*", "tasks.bundle*"], reason: "a moon project's build task"}
+          moon.yaml: {keys: ["tasks.build*", "tasks.compile*", "tasks.bundle*"], reason: "a moon project's build task"}
+          turbo.json:
+            keys: ["tasks.build*", "tasks.compile*", "tasks.bundle*", "pipeline.build*", "pipeline.compile*",
+                   "pipeline.bundle*"]
+            reason: "a Turborepo build task (2.x `tasks`, 1.x `pipeline`); the file may hold comments"
+        # rows (`<book>:<name>`) that make their own package one that builds and no package
+        # below it: what they configure is this project's own target
+        own_only:
+          "manifest_keys:nx.targets.build*": an Nx target of this project; each project below declares its own
+          "manifest_keys:nx.targets.compile*": an Nx target of this project; each project below declares its own
+          "manifest_keys:nx.targets.bundle*": an Nx target of this project; each project below declares its own
+          "orchestrators:project.json": an Nx target of this project; each project below declares its own
+          "orchestrators:moon.yml": a moon task of this project; each project below declares its own
+          "orchestrators:moon.yaml": a moon task of this project; each project below declares its own
+          "orchestrators:turbo.json": a pipeline runs each package's own script; it writes nothing itself
+        # how a `scripts` row's command is read (`commands.py`): word by word as the shell
+        # splits it; a command reads `none` or `own` only where every word is accounted for,
+        # anything else `below`. Each simple command by its tool, the first word past `VAR=x`
+        # assignments and a `wrappers` prefix, a path's base name. Run in another workspace
+        # package (`cd`, a manager's `cwd`/`each`/`select` flag, a runner), what it writes is
+        # that package's: the package is one that builds, not the one running it.
+        commands:
+          # a manager's own `exec` is read by its `managers` row (its flags may move it)
+          wrappers: [cross-env, env, dotenv, npx, bunx]
+          # change the directory the commands after them run in
+          # (any it cannot follow -- `popd`, a `cd` to no named directory -- leaves it unknown)
+          dir_changers: [cd, pushd, popd]
+          # the scripts a manager runs around the one it is asked for (`prebuild`, `postbuild`)
+          lifecycle: [pre, post]
+          # run: subcommands taking a script name; exec: subcommands running a command; each:
+          # flags running it in every package but the root; all: flags adding the root;
+          # select: flags (taking a value) running it in the packages they name; cwd: flags
+          # (taking a value) moving it into a directory -- past a script's name, its argument
+          # (both read); switches/options: flags taking no value / one, changing nothing it
+          # writes nor which packages run (any other flag, `-R`, `-W`, `--exclude`: `below`); bare: a first argument no subcommand names
+          # is a script of the package, or else a binary; builtins: subcommands of its own a
+          # script's name never shadows (any writes: `below`)
+          managers:
+            npm: {run: [run, run-script], exec: [exec, x], each: [-ws, --workspaces], all: [--include-workspace-root],
+                  select: [-w, --workspace], cwd: [--prefix],
+                  switches: [-s, --silent, -q, --quiet, -d, --verbose, --if-present, --foreground-scripts],
+                  options: [--loglevel], bare: false, builtins: []}
+            pnpm: {run: [run], exec: [exec, dlx], each: [-r, --recursive], all: [--include-workspace-root],
+                   select: [--filter, -F, --filter-prod], cwd: [-C, --dir],
+                   switches: [--parallel, --stream, --sequential, --bail, --no-bail, --sort, --no-sort, --reverse,
+                              --if-present, -s, --silent, --aggregate-output, --color, --no-color, --report-summary,
+                              --fail-if-no-match, --use-stderr],
+                   options: [--workspace-concurrency, --reporter, --loglevel, --resume-from, --test-pattern,
+                             --changed-files-ignore-pattern],
+                   bare: true, builtins: [install, i, add, remove, rm, update, up, link, unlink, pack, publish,
+                                          deploy, patch, patch-commit, import, rebuild, prune, fetch, init, create]}
+            yarn: {run: [run], exec: [exec, dlx], each: ["workspaces foreach"], all: [-A, --all],
+                   select: [workspace, --include, --from], cwd: [--cwd],
+                   switches: [-s, --silent, -p, --parallel, -i, --interlaced, -v, --verbose, -t, --topological,
+                              --topological-dev],
+                   options: [-j, --jobs],
+                   bare: true, builtins: [install, add, remove, up, upgrade, link, unlink, pack, publish, npm, patch,
+                                          patch-commit, init, create, set, plugin, rebuild, dedupe]}
+            bun: {run: [run], exec: [x], each: [], all: [], select: [--filter, -F], cwd: [--cwd],
+                  switches: [--silent, --bun, --if-present], options: [], bare: true,
+                  builtins: [build, test, install, i, add, remove, update, link, unlink, pm, publish, init, create,
+                             upgrade, patch]}
+          # run tasks across workspace packages but the root, each package's own script of
+          # that name: run: subcommands taking task names; exec: subcommands running a command
+          # in each package (past `--`, or from the first word); tasks: flags naming tasks
+          # (`a,b`, never `pkg<scope>task`); select: flags naming the packages; switches/options
+          # as a manager's (a flag changing which packages run -- `--include-dependencies`,
+          # `--since`, `--affected` -- is neither: `below`); scope: what joins a package to a task (`@x/kit#build`, `app:build`);
+          # bare: a first argument no subcommand names is a task; builtins: subcommands of its
+          # own (any writes: `below`)
+          runners:
+            turbo: {run: [run], exec: [], tasks: [], select: [--filter, -F],
+                    switches: [--parallel, --continue, --dry, --dry-run, --force, --no-cache, --no-daemon,
+                               --summarize, --framework-inference],
+                    options: [--concurrency, --cache-dir, --output-logs, --log-order, --log-prefix, --cache, --env-mode,
+                              --ui],
+                    scope: "#", bare: true,
+                    builtins: [prune, gen, generate, login, logout, link, unlink, daemon, telemetry, scan, info,
+                               query, ls, watch, boundaries]}
+            nx: {run: [run, run-many, affected], exec: [exec], tasks: [-t, --target, --targets],
+                 select: [-p, --projects],
+                 switches: [--all, --parallel, --skip-nx-cache, --verbose, --nx-bail, --nx-ignore-cycles],
+                 options: [-c, --configuration, --output-style], scope: ":", bare: true,
+                 builtins: [graph, dep-graph, generate, g, migrate, add, init, reset, daemon, release, format,
+                            "format:write", "format:check", list, report, show, sync, "sync:check", watch, repair,
+                            connect, view-logs, import, login, logout]}
+            lerna: {run: [run], exec: [exec], tasks: [], select: [--scope],
+                    switches: [--stream, --parallel, --no-bail, --no-prefix, --no-sort],
+                    options: [--concurrency], scope: "", bare: false, builtins: []}
+            moon: {run: [run], exec: [], tasks: [], select: [], switches: [], options: [], scope: ":", bare: false,
+                   builtins: []}
+          script_runners: [run-s, run-p, npm-run-all, npm-run-all2]
+          command_runners: [concurrently]
+          tools:
+            husky: {writes: none, reason: installs git hooks}
+            lefthook: {writes: none, reason: installs git hooks}
+            simple-git-hooks: {writes: none, reason: installs git hooks}
+            patch-package: {writes: none, reason: patches node_modules}
+            is-ci: {writes: none, reason: tests the environment}
+            only-allow: {writes: none, reason: checks the package manager}
+            tsc: {writes: own, reason: "its tsconfig's outputs, mapped back to their sources; a `-p` config the service does not read may write anywhere in its package"}
+            vue-tsc: {writes: own, reason: "as tsc"}
+            vitest: {writes: none, reason: runs tests}
+            jest: {writes: none, reason: runs tests}
+            eslint: {writes: none, reason: lints}
+            prettier: {writes: none, reason: formats sources in place}
+            biome: {writes: none, reason: lints and formats sources in place}
+            stylelint: {writes: none, reason: lints stylesheets}
+            rimraf: {writes: none, reason: deletes}
+            del-cli: {writes: none, reason: deletes}
+            echo: {writes: none, reason: prints}
+            "true": {writes: none, reason: does nothing}
+            exit: {writes: none, reason: does nothing}
+            storybook: {writes: own, reason: "writes its static site into its own package (`storybook-static/`)"}
+            build-storybook: {writes: own, reason: "storybook 6's builder: its own package's `storybook-static/`"}
+            vitepress: {writes: own, reason: writes its site into its own package's docs directory}
+            docusaurus: {writes: own, reason: "writes its site into its own package (`build/`)"}
+            typedoc: {writes: own, reason: "writes its pages into its own package (`docs/`)"}
+      move_refusals:
+        cross_package: "the move crosses workspace packages: every import across them would turn into a deep relative path"
+        exports_target: "a package.json names it as a public entry: moving it changes that package's public import"
+        exports_unmapped: "a package.json entry names a build output no tsconfig maps back to its source: which file it is built from is unknown, so no file of that package moves"
+        paths_target: "a tsconfig `paths` alias names it: moving it leaves the alias pointing nowhere"
+        public_specifier: "an edit would rewrite a package's public import specifier"
+    # `graph rules`: the pack measures, the kind's own verdict judges; a cause with no meaning in
+    # TypeScript says why (a kind with no cause left is a violation on a TypeScript tree)
+    kinds:
+      file_size: {module: codegraph._core.lang.typescript.rule_kinds, entry: file_size, engine: tree-sitter}
+      dup_symbol: {module: codegraph._core.lang.typescript.rule_kinds, entry: dup_symbol, engine: tree-sitter}
+      single_door: {module: codegraph._core.lang.typescript.rule_kinds, entry: single_door, engine: tree-sitter}
+      package_boundary: {}
+      code_shape:
+        module: codegraph._core.lang.typescript.rule_kinds
+        entry: code_shape
+        engine: tree-sitter
+        not_applicable:
+          TIME-TZ-AWARE: "a Date has no naive/aware split: it holds UTC milliseconds, and the zone is chosen when it is formatted"
+          DATACLASS-FROZEN: "TypeScript has no dataclass decorator; `readonly` and `as const` are a different contract"
+      pkg_door: {module: codegraph._core.lang.typescript.rule_doors, entry: pkg_door, engine: tree-sitter}
+      landfall:
+        module: codegraph._core.lang.typescript.rule_doors
+        entry: landfall
+        engine: tree-sitter
+        not_applicable:
+          overwritten: "it reads a Python port spec; the port verbs refuse TypeScript"
+          missing-body: "it reads a Python port spec; the port verbs refuse TypeScript"
+      packaging:
+        not_applicable:
+          namespace-init: "PEP 420 namespace packages: a JavaScript package has no `__init__.py` to turn a namespace into a regular package"
+          path-mismatch: "a dist directory, its `[project].name` and its import path are Python's three names; a package.json `name` is the import path"
+          tier-missing: "`[tool.<ns>] tier` is a pyproject table; a package.json has no such field"
+          tier-unknown: "`[tool.<ns>] tier` is a pyproject table; a package.json has no such field"
+    verbs:
+      change.api-diff: {module: codegraph.change.api_diff_ts, entry: SURFACE, engine: typescript}
+      change.impact: {module: codegraph.change.impact_ts, entry: CALLERS, engine: typescript}
+      refactor.move: {module: codegraph.refactor.move_ts, entry: MOVE, engine: typescript}
+      refactor.rename: {module: codegraph.refactor.rename_ts, entry: RENAME, engine: typescript}
+      refactor.shim-debt: {module: codegraph.refactor.shim_debt_ts, entry: LINES}
+      refactor.name-repair: {module: codegraph.refactor.namerepair_ts, entry: NAME_REPAIR, engine: typescript}
+      refactor.slice: {module: codegraph.refactor.slice_ts, entry: SLICE, engine: typescript}
+      refactor.carve: {module: codegraph.refactor.carve_ts, entry: CARVE, engine: typescript}
+      refactor.clone-dedupe: {module: codegraph.refactor.clone_dedupe_ts, entry: DEDUPE, engine: typescript}
+      check.pkgsync: {module: codegraph.check.pkgsync_ts, entry: MEASURE}
+      scaffold.new-dist: {module: codegraph.scaffold.inferred_ts, entry: INFER_DIST}
+      scaffold.new-module: {module: codegraph.scaffold.inferred_ts, entry: INFER_MODULE}
+      check.run: {}
+      test.backlog: {module: codegraph.test.backlog_ts, entry: SIGNALS, engine: tree-sitter}
+      test.check-home: {}
+      test.classify: {}
+      test.clone-scan: {module: codegraph.test.clone_scan_ts, entry: POOL, engine: tree-sitter}
+      test.isolation-bisect: {}
+      test.mutation: {module: codegraph.test.mutation, entry: probe_ts}
+      test.plan-move: {}

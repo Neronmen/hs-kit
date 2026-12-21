@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "artifact-bakeoff-verdict",
+  "description": "Mechanical verdict of an empirical bake-off. A handoff artifact (NOT a stage gate): records which candidate direction won by real numbers, or refuses to crown one when the interval of the effect against the runner-up contains no-change. Written by bakeoff_rank.py; the interval comes from effect_interval.py (rule: measured-effect).",
+  "type": "object",
+  "required": ["schema", "run", "direction", "conf", "verdict", "candidates", "ranking", "gap", "interval", "actor", "ts"],
+  "properties": {
+    "schema": {"const": "artifact-bakeoff-verdict"},
+    "run": {"type": "string", "description": "bake-off run id (ledger key)"},
+    "direction": {"enum": ["lower", "higher"], "description": "is lower-better or higher-better"},
+    "stat": {"const": "median", "description": "statistic each candidate is ranked and compared on"},
+    "conf": {"type": "number", "description": "confidence level of the effect interval, default 0.95"},
+    "paired": {"type": "boolean", "description": "trial i of the best was judged beside trial i of the runner-up"},
+    "seed": {"type": "integer", "description": "resampling seed (the verdict is deterministic under it)"},
+    "resamples": {"type": "integer", "description": "bootstrap resamples"},
+    "min_trials": {"type": "integer", "description": "trials per candidate below which the verdict is insufficient_trials"},
+    "verdict": {"enum": ["winner", "inconclusive", "insufficient_trials"], "description": "winner = the effect interval excludes no-change in the best candidate's favour; inconclusive = the runs cannot tell the top two apart (never a tie, never a pass) -> hand to human; insufficient_trials = some candidate has fewer than min_trials"},
+    "winner": {"type": ["string", "null"], "description": "winning candidate, or null when not a clear winner"},
+    "candidates": {
+      "type": "array",
+      "minItems": 2,
+      "description": "every candidate (losers included — no silent cut)",
+      "items": {
+        "type": "object",
+        "required": ["candidate", "median", "spread", "n"],
+        "properties": {
+          "candidate": {"type": "string"},
+          "trials": {"type": "array", "items": {"type": "number"}},
+          "median": {"type": "number", "description": "median of the candidate's trials"},
+          "spread": {"type": "number", "description": "how wide it ran (max-min) — spread, not uncertainty"},
+          "n": {"type": "integer", "description": "trial count"}
+        }
+      }
+    },
+    "ranking": {"type": "array", "items": {"type": "string"}, "description": "candidates best-first by median"},
+    "gap": {"type": "number", "description": "median improvement of best over runner-up (>=0)"},
+    "interval": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "conf interval of (runner-up median - best median); null when insufficient_trials"},
+    "over_budget": {"type": "array", "items": {"type": "string"}, "description": "candidates that exceeded the time/token budget"},
+    "rationale": {"type": "string"},
+    "actor": {"type": "string", "description": "resolve_actor() output"},
+    "ts": {"type": "string", "description": "ISO-8601 aware-UTC timestamp"}
+  }
+}

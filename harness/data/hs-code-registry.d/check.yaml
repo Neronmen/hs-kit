@@ -1,0 +1,19 @@
+# check.yaml — the `check` domain of hs-code: run the gate book.
+#
+# `hs-code check gates` runs every enabled row of harness/data/gate-registry.d (see
+# codegraph/check/gates.py); `scc`, `smoke` and `f821` read the target tree through one
+# fresh snapshot (codegraph/check/tree.py).
+
+domains:
+  check:
+    gates: {module: codegraph.check.gates, entry: GATES, help: "run every enabled gate-registry row and bucket each pass/fail/broken/runtime/judged/off"}
+    scc: {module: codegraph.check.scc, entry: SCC, help: "find import cycles between workspace packages or within one, and rank the rung ladder"}
+    smoke: {module: codegraph.check.smoke, entry: SMOKE, help: "import every module under namespace_root in a child interpreter and flag import errors", languages: [python], language_reason: "imports every module under namespace_root in a child Python interpreter"}
+    run: {module: codegraph.check.run, entry: RUN, help: "run a repo's declared static checks (tsc -b, eslint) and judge their findings against a baseline under the policy floor; `--rops [--lane NAME]` runs the tool on an hs-rops lane and judges here", languages: [typescript], language_reason: "runs the static checks a language pack declares under `checks:` (tsc, eslint); the python pack declares none -- Python's undefined names are judged by `hs-code check f821`"}
+    f821: {module: codegraph.check.f821, entry: F821_VERB, help: "check ruff's F821 undefined-name findings against a two-way committed baseline per scope", languages: [python], language_reason: "judges ruff's F821 (a Python undefined name); TypeScript's undefined names are tsc's, run by `hs-code check run`"}
+    pkgsync: {module: codegraph.check.pkgsync, entry: PKGSYNC, help: "check each workspace package declares exactly the imports and dependencies it uses", languages: [python, typescript]}
+    plan-baseline: {module: codegraph.check.plan_baseline, entry: PLAN_BASELINE, help: "compute baseline module/unit counts, import edges, ambiguous imports and rung ladder"}
+    owners: {module: codegraph.check.owners, entry: OWNERS, help: "assign each command-line module to its declared owner channel from reference evidence"}
+    route-parity: {module: codegraph.check.route_parity, entry: ROUTE_PARITY, help: "diff the target app's routes against an upstream app's, two-way, against a baseline", languages: [python], language_reason: "diffs a Python app's routes against an upstream app's"}
+    live-smoke: {module: codegraph.check.live_smoke, entry: LIVE_SMOKE, help: "start the app's real lifespan and probe routes to catch what an import-only check misses", languages: [python], language_reason: "starts a Python app's real lifespan and probes its routes"}
+    dist-obligations: {module: codegraph.check.dist_obligations, entry: DIST_OBLIGATIONS, help: "report which codemap.yaml obligations rows a dist meets in the repo's own registries (or --all dists)"}
